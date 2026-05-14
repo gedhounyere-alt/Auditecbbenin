@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+  <title>ECB Audit · AIESEC Benin</title>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+      min-height: 100vh; padding: 20px;
+      animation: bgShift 12s infinite alternate;
+    }
+    @keyframes bgShift { 0% { background-position:0% 50%; } 100% { background-position:100% 50%; } }
+    .app { max-width:1400px; margin:auto; }
+    .page { display:none; animation: fadeSlide 0.4s ease; }
+    .page.active { display:block; }
+    @keyframes fadeSlide { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+    .card {
+      background: rgba(255,255,255,0.92); backdrop-filter: blur(20px);
+      border-radius: 30px; padding: 1.8rem; margin-bottom: 1.5rem;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.05);
+      transition: transform 0.3s ease, box-shadow 0.3s;
+      border: 1px solid rgba(255,255,255,0.7);
+    }
+    .card:hover { transform: translateY(-5px); box-shadow: 0 25px 50px rgba(0,0,0,0.1); }
+    h2 { font-size:1.6rem; font-weight:700; background: linear-gradient(120deg, #1f5e7e, #2c9baf); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; border-left: 6px solid #f4a261; padding-left: 1rem; margin-bottom: 1.2rem; }
+    table { width:100%; border-collapse:collapse; font-size:0.8rem; display:block; overflow-x:auto; border-radius:16px; white-space:nowrap; }
+    th, td { padding:10px 8px; border-bottom:1px solid #e2e8f0; text-align:left; max-width:200px; overflow:hidden; text-overflow:ellipsis; }
+    th { background:#2c7da0; color:white; font-weight:600; position:sticky; top:0; }
+    input, select, textarea { padding:8px 12px; border-radius:30px; border:1px solid #cbd5e1; font-size:0.85rem; outline:none; transition:border-color 0.3s, box-shadow 0.3s; font-family:inherit; }
+    input:focus, select:focus, textarea:focus { border-color:#f4a261; box-shadow:0 0 0 3px rgba(244,162,97,0.2); }
+    button {
+      background: linear-gradient(135deg, #f4a261, #e76f51); color:white; border:none;
+      padding:10px 22px; border-radius:40px; font-weight:700; cursor:pointer; transition:all 0.3s;
+      margin:5px; display:inline-flex; align-items:center; gap:6px;
+      box-shadow:0 5px 15px rgba(244,162,97,0.3); letter-spacing:0.3px;
+    }
+    button:hover { transform:translateY(-2px) scale(1.02); box-shadow:0 8px 25px rgba(231,111,81,0.5); }
+    button.secondary { background:#94a3b8; } button.danger { background:#e63946; } button.success { background:#2a9d8f; }
+    .header {
+      display:flex; justify-content:space-between; align-items:center;
+      background:rgba(255,255,255,0.8); backdrop-filter:blur(20px);
+      border-radius:60px; padding:0.8rem 2.5rem; margin-bottom:2rem;
+      box-shadow:0 10px 30px rgba(0,0,0,0.05); animation: slideDown 0.5s ease;
+    }
+    @keyframes slideDown { from { transform:translateY(-30px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+    .role-badge { background:#2c7da0; color:white; padding:6px 20px; border-radius:30px; font-weight:600; }
+    .badge-success { background:#2a9d8f; } .badge-warning { background:#f4a261; color:#2c3e50; }
+    .tabs { display:flex; gap:10px; margin:1rem 0; flex-wrap:wrap; }
+    .tab {
+      padding:8px 20px; background:rgba(255,255,255,0.7); border-radius:30px; cursor:pointer;
+      font-weight:600; color:#1f5e7e; transition:all 0.3s; backdrop-filter:blur(10px);
+      border:1px solid rgba(255,255,255,0.5);
+    }
+    .tab.active { background:#2c7da0; color:white; border-color:#2c7da0; transform:scale(1.05); }
+    .tab:hover:not(.active) { background:rgba(44,125,160,0.15); transform:translateY(-2px); }
+    .alert { padding:12px 20px; border-radius:16px; margin:15px 0; font-weight:500; display:flex; align-items:center; gap:10px; }
+    .alert-info { background:#e0f2fe; color:#0369a1; border-left:5px solid #0284c7; }
+    .alert-success { background:#dcfce7; color:#166534; border-left:5px solid #22c55e; }
+    .alert-warning { background:#fff7ed; color:#9a3412; border-left:5px solid #f97316; }
+    .verdict-pass { background:#2a9d8f; color:white; padding:4px 14px; border-radius:30px; display:inline-block; }
+    .verdict-just { background:#f4a261; color:#2c3e50; padding:4px 14px; border-radius:30px; }
+    .verdict-fail { background:#e63946; color:white; padding:4px 14px; border-radius:30px; }
+    .doc-ok { background:#2a9d8f; color:white; padding:2px 12px; border-radius:30px; }
+    .doc-partial { background:#facc15; color:#3a2e00; padding:2px 12px; border-radius:30px; }
+    .doc-failed { background:#e76f51; color:white; padding:2px 12px; border-radius:30px; }
+    .save-indicator { position:fixed; bottom:20px; right:20px; background:#2a9d8f; color:white; padding:10px 20px; border-radius:30px; font-size:0.8rem; z-index:1000; opacity:0; transition:opacity 0.4s, transform 0.4s; transform:translateY(10px); }
+    .save-indicator.visible { opacity:1; transform:translateY(0); }
+    @keyframes pulse { 0% { transform:scale(1); } 50% { transform:scale(1.05); } 100% { transform:scale(1); } }
+    .pulse { animation:pulse 1.8s infinite; }
+    @media (max-width:768px) { .header { flex-direction:column; gap:10px; } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Welcome Page -->
+  <div id="pageWelcome" class="page active">
+    <div style="max-width:500px; margin:15vh auto; text-align:center;">
+      <h1 style="font-size:3rem; background: linear-gradient(120deg, #1f5e7e, #f4a261); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">🌍 ECB Audit</h1>
+      <p style="font-size:1.2rem; margin-bottom:2rem;">AIESEC Benin</p>
+      <button id="btnAudite" style="width:220px;">📋 Je suis un Audité (LC)</button>
+      <button id="btnAuditeur" style="width:220px; margin-top:10px;">🔍 Je suis un Auditeur</button>
+      <div id="auditeLogin" style="display:none; margin-top:20px;">
+        <select id="lcSelect" style="width:100%; margin-bottom:10px;">
+          <option value="">-- Votre LC --</option><option value="Cotonou">Cotonou</option><option value="Parakou">Parakou</option><option value="Abomey-Calavi">Abomey-Calavi</option><option value="Porto-Novo">Porto-Novo</option><option value="Autre LC">Autre LC</option>
+        </select>
+        <button id="confirmAuditeBtn">Entrer</button>
+      </div>
+      <div id="auditeurLogin" style="display:none; margin-top:20px;">
+        <input type="text" id="auditeurName" placeholder="Votre nom" style="width:100%; margin-bottom:10px;">
+        <button id="confirmAuditeurBtn">Entrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audité Page -->
+  <div id="pageAudite" class="page">
+    <div class="header">
+      <h2 style="border:none; background:none; -webkit-text-fill-color: #1f5e7e;">🏢 LC <span id="auditeLc"></span></h2>
+      <span class="role-badge badge-success">👤 Audité</span>
+      <button id="logoutAudite" class="danger">🚪 Déconnexion</button>
+    </div>
+    <div id="statusAlertAudite" class="alert alert-info" style="display:none;"></div>
+    <div class="tabs" id="auditeTabs">
+      <span class="tab active" data-tab="declaration">📋 Déclaration</span>
+      <span class="tab" data-tab="submission1">1ʳᵉ soumission</span>
+      <span class="tab" data-tab="submission2">2ᵉ soumission</span>
+      <span class="tab" data-tab="results">🏆 Résultat</span>
+    </div>
+    <div id="auditeContent"></div>
+    <button id="downloadAuditeReport" class="success" style="display:none; margin-top:1rem;">📄 Télécharger le rapport d'audit</button>
+    <div id="saveIndicatorAudite" class="save-indicator">✅ Enregistré</div>
+  </div>
+
+  <!-- Auditeur Page -->
+  <div id="pageAuditeur" class="page">
+    <div class="header">
+      <h2 style="border:none; background:none; -webkit-text-fill-color: #1f5e7e;">🔍 Audit LC</h2>
+      <span class="role-badge badge-warning">Auditeur</span>
+      <button id="logoutAuditeur" class="danger">🚪 Déconnexion</button>
+    </div>
+    <div class="tabs" id="auditeurTabs">
+      <span class="tab active" data-tab="lcSelect">🏢 Choix du LC</span>
+      <span class="tab" data-tab="data">📊 Cohérence EXPA</span>
+      <span class="tab" data-tab="docs">📄 Évaluation</span>
+      <span class="tab" data-tab="result">🏆 Résultat final</span>
+    </div>
+    <div id="auditeurContent"></div>
+    <button id="exportPdf" class="danger" style="position:fixed; bottom:90px; right:20px; z-index:1000;">📄 Exporter PDF complet</button>
+    <div id="saveIndicatorAuditeur" class="save-indicator">✅ Enregistré</div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // ---------- FIREBASE ----------
+    const firebaseConfig = {
+      apiKey: 'AIzaSyDM2IgniUVykTQdTpDiwqXwDvbeEHn6N8M',
+      authDomain: 'audit-lcs-operations-ecb.firebaseapp.com',
+      projectId: 'audit-lcs-operations-ecb',
+      storageBucket: 'audit-lcs-operations-ecb.firebasestorage.app',
+      messagingSenderId: '564507226503',
+      appId: '1:564507226503:web:b8474d53833602d2c92322',
+      measurementId: 'G-60VLT3QBWG'
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    db.enablePersistence().catch(console.warn);
+
+    // ---------- DATA MODEL (complet, tous programmes) ----------
+    const PROGRAMS = ["iGV","oGV","iGTa","iGTe","oGTa","oGTe"];
+    const DOCS_BY_STATUS = {
+      // iGV
+      "iGV_Opened": [
+        { name: "Contrat avec l'Opportunity Provider/ONG", severity:4, criteria:["Minimums acceptés (avocat)","Signature de l'OP","Signature du LCP","Signé avant la date OPEN sur EXPA"], exemptable:false },
+        { name: "Contrat financier avec tierce partie", severity:4, criteria:["Minimums du contrat vérifiés","Signature de l'OP","Signature du LCP","Signé avant la date OPEN"], exemptable:true, defaultExempted:true }
+      ],
+      "iGV_Approved": [
+        { name: "Email de cadrage (+ infos Visa et Coûts)", severity:3, criteria:["Type de visa correct","Période de validité couvre l'échange","Tous les coûts divulgués"], exemptable:false },
+        { name: "Terme de responsabilité", severity:3, criteria:["Contrat EP signé","Lettre d'invitation incluse","EP informé de ses responsabilités"], exemptable:false },
+        { name: "Contrat financier avec tierce partie (Étape Approved)", severity:4, criteria:["Minimums du contrat vérifiés","Signature de l'OP","Signature du LCP","Signé avant la date d'Approval sur EXPA"], exemptable:true, defaultExempted:true }
+      ],
+      "iGV_Realized": [
+        { name: "Formulaire d'hébergement (MoU avec l'hôte)", severity:3, criteria:["Communication entre HE et EP","Preuve d'hébergement alternatif si nécessaire","Exigences minimales remplies"], exemptable:false },
+        { name: "Assurance maladie", severity:2, criteria:["Pays et région couverts","Période de validité valide"], exemptable:false },
+        { name: "Copie VISA + Passeport", severity:5, criteria:["Type de visa correct","Période de validité couvre l'échange","Copie du visa et du passeport"], exemptable:true, exemptionMsg:"Email justificatif" },
+        { name: "Billets d'avion", severity:3, criteria:["Nom sur le billet correspond à l'EP","Dates couvrent RE et FI","Durée minimum de l'échange respectée"], exemptable:true, exemptionMsg:"Email d'exemption" },
+        { name: "Invitation IPS + information Pick-up", severity:2, criteria:["Date de l'IPS","Ordre du jour de l'IPS","IPS entre l'arrivée et le 1er jour de travail"], exemptable:false },
+        { name: "Preuve de prise en charge à l'arrivée", severity:2, criteria:["Point de rendez-vous écrit","Au moins 3 jours avant l'arrivée"], exemptable:false },
+        { name: "Suivi 1 - 1ère semaine (sondage)", severity:1, criteria:["Sondage complété par l'EP"], exemptable:false },
+        { name: "Suivi 2 - Milieu d'expérience (sondage)", severity:1, criteria:["Sondage complété"], exemptable:false }
+      ],
+      "iGV_Finished": [
+        { name: "Suivi 3 - Dernière semaine (sondage)", severity:1, criteria:["Sondage complété"], exemptable:false },
+        { name: "Support de départ écrit", severity:2, criteria:["Document écrit fourni","Au moins 2 semaines avant la fin"], exemptable:false }
+      ],
+      "iGV_Completed": [{ name: "Sondage de fin de standards", severity:1, criteria:["Sondage complété par l'EP et l'OP"], exemptable:false }],
+      // iGTa
+      "iGTa_Opened": [
+        { name: "Contrat avec l'OP", severity:4, criteria:["Minimums du contrat respectés","Signature de l'OP","Signature du LCP","Signé avant OPEN"], exemptable:false }
+      ],
+      "iGTa_Approved": [
+        { name: "Email de cadrage (+Visa & Coûts)", severity:3, criteria:["Type de visa correct","Validité OK","Coûts divulgués"], exemptable:false },
+        { name: "Contrat EP-OP", severity:5, criteria:["Signatures EP et OP","Description du poste, heures et durée incluses","Clause AEPP"], exemptable:false }
+      ],
+      "iGTa_Realized": [
+        { name: "Assurance maladie", severity:2, criteria:["Pays couvert","Valide"], exemptable:false },
+        { name: "VISA + Passeport", severity:3, criteria:["Type correct","Validité complète"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Billets d'avion", severity:3, criteria:["Nom EP","Dates RE-FI"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Preuve IPS/Onboarding", severity:2, criteria:["Date IPS","Ordre du jour","Avant 1er jour"], exemptable:false },
+        { name: "Suivi 1 - 1ère semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Suivi 2 - Mi-expérience", severity:1, criteria:["Sondage"], exemptable:false }
+      ],
+      "iGTa_Finished": [
+        { name: "Suivi 3 - Dernière semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Lettre de notification/Paye", severity:1, criteria:["Document"], exemptable:false }
+      ],
+      "iGTa_Completed": [{ name: "Sondage fin standards", severity:1, criteria:["EP+OP"], exemptable:false }],
+      // iGTe
+      "iGTe_Opened": [
+        { name: "Contrat avec l'OP", severity:4, criteria:["Minimums","Signature OP","Signature LCP","Signé avant OPEN"], exemptable:false }
+      ],
+      "iGTe_Approved": [
+        { name: "Email de cadrage (+Visa & Coûts)", severity:3, criteria:["Visa correct","Validité","Coûts"], exemptable:false }
+      ],
+      "iGTe_Realized": [
+        { name: "Assurance maladie", severity:2, criteria:["Pays","Valide"], exemptable:false },
+        { name: "VISA + Passeport", severity:3, criteria:["Type correct","Validité"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Billets d'avion", severity:3, criteria:["Nom EP","Dates"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Suivi 1 - 1ère semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Suivi 2 - Mi-expérience", severity:1, criteria:["Sondage"], exemptable:false }
+      ],
+      "iGTe_Finished": [
+        { name: "Lettre notification/Paye", severity:1, criteria:["Document"], exemptable:false },
+        { name: "Certificat de stage", severity:1, criteria:["Document émis par l'organisation partenaire"], exemptable:false }
+      ],
+      "iGTe_Completed": [{ name: "Sondage fin standards", severity:1, criteria:["EP+OP"], exemptable:false }],
+      // oGV
+      "oGV_Approved": [
+        { name: "Contrat avec l'Exchange Participant", severity:5, criteria:["Minimums acceptés (avocat)","Signature de l'EP","Signature du LCP","Signé avant la date d'Approval sur EXPA"], exemptable:false },
+        { name: "Preuve OPS (Séminaire de préparation au départ)", severity:2, criteria:["Date de l'OPS","Ordre du jour de l'OPS","EP présent"], exemptable:false }
+      ],
+      "oGV_Realized": [
+        { name: "Assurance maladie", severity:2, criteria:["Couvrant toute la durée du projet","EP identifiable"], exemptable:false },
+        { name: "VISA", severity:3, criteria:["Couvrant toute la durée du projet","EP identifiable"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Billets d'avion", severity:3, criteria:["Couvrant toute la durée du projet","Nom de l'EP sur le billet"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Invitation OPS", severity:2, criteria:["Date de l'OPS","Ordre du jour","OPS >=1 semaine avant RE","HE en copie"], exemptable:false },
+        { name: "Suivi 1 - 1ère semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Suivi 2 - Milieu", severity:1, criteria:["Sondage"], exemptable:false }
+      ],
+      "oGV_Finished": [
+        { name: "Suivi 3 - Dernière semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Débriefing avec l'EP", severity:1, criteria:["Réunion tenue dans les 2 semaines après la fin"], exemptable:false }
+      ],
+      "oGV_Completed": [{ name: "Sondage de fin de standards", severity:1, criteria:["EP+OP"], exemptable:false }],
+      // oGTa
+      "oGTa_Approved": [
+        { name: "Contrat avec l'EP", severity:5, criteria:["Signatures","Description du poste, heures, durée, ID EP & OP","Clause AEPP","Signé avant Approval"], exemptable:false }
+      ],
+      "oGTa_Realized": [
+        { name: "Assurance maladie", severity:2, criteria:["Pays et région","Période de validité"], exemptable:false },
+        { name: "VISA", severity:3, criteria:["Copie visa et passeport","Lettre d'invitation","Document réglementaire"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Billets d'avion", severity:3, criteria:["Nom sur le billet","Dates couvrent RE et FI"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Invitation OPS", severity:2, criteria:["Infos de base EP","Raison de l'invitation"], exemptable:false },
+        { name: "Suivi 1 - 1ère semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Suivi 2 - Milieu", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Permis de résidence [Moyen/Long terme]", severity:2, criteria:["Document valide fourni"], exemptable:false },
+        { name: "Suivi 3 - Dernière semaine [Full Remote]", severity:1, criteria:["Sondage complété"], exemptable:false }
+      ],
+      "oGTa_Finished": [
+        { name: "Lettre de notification/Paye", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Certificat de stage", severity:1, criteria:["Document émis par l'organisation partenaire"], exemptable:false }
+      ],
+      "oGTa_Completed": [{ name: "Sondage fin standards", severity:1, criteria:["Sondage"], exemptable:false }],
+      // oGTe
+      "oGTe_Approved": [
+        { name: "Contrat avec l'EP", severity:5, criteria:["Signatures","Description, heures, durée, ID","Clause AEPP","Signé avant Approval"], exemptable:false }
+      ],
+      "oGTe_Realized": [
+        { name: "Assurance maladie", severity:2, criteria:["Pays et région","Période de validité"], exemptable:false },
+        { name: "VISA", severity:3, criteria:["Copie visa et passeport","Lettre d'invitation"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Billets d'avion", severity:3, criteria:["Nom","Dates"], exemptable:true, exemptionMsg:"Email" },
+        { name: "Invitation OPS", severity:2, criteria:["Basique"], exemptable:false },
+        { name: "Suivi 1 - 1ère semaine", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Suivi 2 - Milieu", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Permis de résidence [Moyen/Long terme]", severity:2, criteria:["Document valide fourni"], exemptable:false }
+      ],
+      "oGTe_Finished": [
+        { name: "Lettre notification/Paye", severity:1, criteria:["Sondage"], exemptable:false },
+        { name: "Certificat de stage", severity:1, criteria:["Document émis par l'organisation partenaire"], exemptable:false }
+      ],
+      "oGTe_Completed": [{ name: "Sondage fin standards", severity:1, criteria:["Sondage"], exemptable:false }]
+    };
+
+    // Global state
+    let allSessions = {};
+    let currentUser = null;
+    let auditeurSelectedLC = null;
+    let saveTimeout = null;
+
+    // Firebase load
+    async function loadAllSessions() {
+      const snap = await db.collection("sessions").orderBy("createdAt","desc").get();
+      allSessions = {};
+      snap.forEach(doc => allSessions[doc.id] = doc.data());
+      if (Object.keys(allSessions).length === 0) {
+        allSessions['semestre1'] = { name:"Semestre 1 2026", createdAt: new Date().toISOString(), lcs:{} };
+        await db.collection("sessions").doc('semestre1').set(allSessions['semestre1']);
+      }
+    }
+
+    async function saveSession(id) { if (id && allSessions[id]) await db.collection("sessions").doc(id).set(allSessions[id]); }
+    function getSession() { return currentUser?.sessionId ? allSessions[currentUser.sessionId] : null; }
+
+    function triggerAutoSave(role) {
+      if (saveTimeout) clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(async () => {
+        if (currentUser?.sessionId) {
+          await saveSession(currentUser.sessionId);
+          showSaveIndicator(role);
+        }
+      }, 2000);
+    }
+
+    function showSaveIndicator(role) {
+      const el = document.getElementById(role==='audite'?'saveIndicatorAudite':'saveIndicatorAuditeur');
+      if (el) { el.classList.add('visible'); setTimeout(()=>el.classList.remove('visible'), 2500); }
+    }
+
+    // LC creation
+    function emptyLC(name) {
+      const p = {};
+      PROGRAMS.forEach(pr => p[pr] = { active:false, lc:{ opened:0, approved:0, realized:0, finished:0, completed:0 }, expa:{ opened:0, approved:0, realized:0, finished:0, completed:0 }, justification:"" });
+      return {
+        name, vpICX:"", vpOGX:"", president:"", auditorNames:[],
+        deadlines:{ first:"2026-05-31", second:"2026-06-15" },
+        beforeDeadline:{ first:"OUI", second:"OUI" },
+        submissionStatus:{ firstSubmitted:false, firstPassed:null, secondSubmitted:false, secondPassed:null },
+        activeSubmission:1, programs:p,
+        documentsFirst:{}, documentsSecond:{}, evaluationsFirst:{}, evaluationsSecond:{}
+      };
+    }
+
+    function generateDocs(lc, sub) {
+      const targetDocs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const targetEvals = sub===1 ? lc.evaluationsFirst : lc.evaluationsSecond;
+      const newDocs={}, newEvals={};
+      for (let pr of PROGRAMS) {
+        const pd = lc.programs[pr];
+        if (!pd.active) continue;
+        for (let st of ["opened","approved","realized","finished","completed"]) {
+          const cnt = pd.lc[st];
+          if (!cnt) continue;
+          const cap = st.charAt(0).toUpperCase()+st.slice(1);
+          const list = DOCS_BY_STATUS[`${pr}_${cap}`];
+          if (!list) continue;
+          for (let ep=1; ep<=cnt; ep++) {
+            for (let d of list) {
+              const key = `${pr}_${cap}_${d.name.replace(/\s/g,'')}_${ep}`;
+              if (!targetDocs[key]) {
+                newDocs[key] = {
+                  prog:pr, status:cap, epIndex:ep, docName:d.name, severity:d.severity,
+                  criteriaList:[...d.criteria], exemptable:!!d.exemptable,
+                  exemptionMsg:d.exemptionMsg||'', isExempted:d.defaultExempted||false,
+                  alternativeProofText:"", fileName:null, fileUrl:null, submitted:false, submissionDate:null
+                };
+                newEvals[key] = { criteriaStatus: d.criteria.map(()=>false), auditorComment:"" };
+              } else {
+                newDocs[key] = {...targetDocs[key]};
+                newDocs[key].criteriaList = [...d.criteria];
+                newEvals[key] = targetEvals[key] ? {...targetEvals[key]} : { criteriaStatus: d.criteria.map(()=>false), auditorComment:"" };
+              }
+            }
+          }
+        }
+      }
+      if (sub===1) { lc.documentsFirst = newDocs; lc.evaluationsFirst = newEvals; }
+      else { lc.documentsSecond = newDocs; lc.evaluationsSecond = newEvals; }
+    }
+
+    // Navigation
+    function navigate(page) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById('page'+page).classList.add('active');
+    }
+
+    // ---------- AUDITÉ ----------
+    function renderAudite() {
+      const session = getSession();
+      if (!session) return;
+      const lcName = currentUser.lc;
+      if (!session.lcs[lcName]) { session.lcs[lcName] = emptyLC(lcName); triggerAutoSave('audite'); }
+      const lc = session.lcs[lcName];
+      document.getElementById('auditeLc').textContent = lc.name;
+      updateAuditeAlert(lc);
+      document.querySelectorAll('#auditeTabs .tab').forEach(tab => {
+        tab.onclick = () => {
+          document.querySelectorAll('#auditeTabs .tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          renderAuditeTab(tab.dataset.tab);
+        };
+      });
+      renderAuditeTab('declaration');
+    }
+
+    function updateAuditeAlert(lc) {
+      const alertDiv = document.getElementById('statusAlertAudite');
+      if (!lc.submissionStatus.firstSubmitted) {
+        alertDiv.style.display='flex'; alertDiv.className='alert alert-info'; alertDiv.innerHTML='📝 Préparez votre 1ère soumission.';
+      } else if (lc.submissionStatus.firstSubmitted && lc.submissionStatus.firstPassed===null) {
+        alertDiv.style.display='flex'; alertDiv.className='alert alert-warning'; alertDiv.innerHTML='⏳ Audit en cours, merci de patienter.';
+      } else if (lc.submissionStatus.firstPassed===true) {
+        alertDiv.style.display='flex'; alertDiv.className='alert alert-success'; alertDiv.innerHTML='✅ Audit validé !';
+        document.getElementById('downloadAuditeReport').style.display='inline-block';
+      } else if (lc.submissionStatus.firstPassed===false && !lc.submissionStatus.secondSubmitted) {
+        alertDiv.style.display='flex'; alertDiv.className='alert alert-info'; alertDiv.innerHTML='❌ Échec, passez à la 2ème soumission.';
+      }
+    }
+
+    function renderAuditeTab(tab) {
+      const lc = getSession().lcs[currentUser.lc];
+      const container = document.getElementById('auditeContent');
+      container.innerHTML = '';
+      if (tab === 'declaration') renderDeclaration(lc, container);
+      else if (tab === 'submission1') renderSubmission(lc, container, 1);
+      else if (tab === 'submission2') renderSubmission(lc, container, 2);
+      else if (tab === 'results') renderAuditeResults(lc, container);
+    }
+
+    function renderDeclaration(lc, container) {
+      container.innerHTML = `<div class="card"><h2>📋 Déclaration des effectifs</h2>
+        <table><thead><tr><th>Prog</th><th>Actif</th><th>Opened</th><th>Approved</th><th>Realized</th><th>Finished</th><th>Completed</th></tr></thead><tbody id="declBody"></tbody></table>
+        <div style="margin-top:15px;"><label>📅 Deadline 1: <input type="date" id="dead1" value="${lc.deadlines.first}"></label>
+        <label>📅 Deadline 2: <input type="date" id="dead2" value="${lc.deadlines.second}"></label></div>
+        <button id="genDocsBtn">⟳ Générer/Mettre à jour les documents</button></div>`;
+      const tbody = container.querySelector('#declBody');
+      PROGRAMS.forEach(pr => {
+        const pd = lc.programs[pr];
+        const row = tbody.insertRow();
+        row.insertCell().textContent = pr;
+        const chk = document.createElement('input'); chk.type='checkbox'; chk.checked=pd.active;
+        chk.onchange = e => { pd.active = e.target.checked; triggerAutoSave('audite'); };
+        row.insertCell().appendChild(chk);
+        ['opened','approved','realized','finished','completed'].forEach(f => {
+          const td = row.insertCell();
+          const inp = document.createElement('input'); inp.type='number'; inp.style.width='60px'; inp.value=pd.lc[f];
+          inp.onchange = e => { pd.lc[f] = parseInt(e.target.value)||0; triggerAutoSave('audite'); };
+          td.appendChild(inp);
+        });
+      });
+      container.querySelector('#genDocsBtn').onclick = () => {
+        lc.deadlines.first = document.getElementById('dead1').value;
+        lc.deadlines.second = document.getElementById('dead2').value;
+        generateDocs(lc,1); generateDocs(lc,2);
+        triggerAutoSave('audite'); renderAuditeTab('declaration');
+      };
+    }
+
+    function renderSubmission(lc, container, sub) {
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const canSubmit = sub===1 ? !lc.submissionStatus.firstSubmitted : (lc.submissionStatus.firstPassed===false && !lc.submissionStatus.secondSubmitted);
+      let html = `<div class="card"><h2>📎 ${sub===1?'1ère':'2ème'} soumission</h2>`;
+      if (sub===2 && lc.submissionStatus.firstPassed !== false) html += `<p style="color:red;">2ème soumission non disponible.</p>`;
+      else if (sub===2 && lc.submissionStatus.firstPassed===false) {
+        const failed = Object.keys(docs).filter(k => {
+          const d = docs[k], ev = lc.evaluationsFirst[k];
+          let ok = d.submitted;
+          if (d.exemptable && d.isExempted) ok = true;
+          else if (d.submitted && ev) ok = ev.criteriaStatus.every(v=>v);
+          return !ok;
+        });
+        if (failed.length===0) html += `<p>✅ Tous les documents sont conformes.</p>`;
+        else {
+          html += `<table><thead><tr><th>Prog</th><th>Statut</th><th>EP</th><th>Document</th><th>Exemption</th><th>Fichier</th></tr></thead><tbody>`;
+          failed.forEach(k => {
+            const d = docs[k];
+            html += `<tr><td>${d.prog}</td><td>${d.status}</td><td>${d.epIndex}</td><td>${d.docName}</td>
+              <td>${d.exemptable?`<input type="checkbox" ${d.isExempted?'checked':''} onchange="toggleExemption('${k}',${sub})">`:'Obligatoire'}</td>
+              <td>${d.fileUrl?`<a href="${d.fileUrl}" target="_blank">${d.fileName}</a>`:'❌'}</td></tr>`;
+          });
+          html += `</tbody></table>`;
+        }
+      } else {
+        html += `<table><thead><tr><th>Prog</th><th>Statut</th><th>EP</th><th>Document</th><th>Exemption</th><th>Preuve alt.</th><th>Fichier</th><th>Date</th><th>Soumis</th></tr></thead><tbody id="docsBody"></tbody></table>`;
+      }
+      html += `<button id="saveBtn">💾 Sauvegarder</button>`;
+      if (sub===1 && !lc.submissionStatus.firstSubmitted) html += `<button id="submitBtn" class="danger pulse">📤 Soumettre à l'auditeur</button>`;
+      if (sub===2 && canSubmit) html += `<button id="submitBtn" class="danger">📤 Soumettre la 2ᵉ soumission</button>`;
+      html += `</div>`;
+      container.innerHTML = html;
+      if (sub===1 || (sub===2 && lc.submissionStatus.firstPassed===false && Object.keys(docs).length)) renderDocsTable(container, lc, sub);
+      container.querySelector('#saveBtn')?.addEventListener('click', ()=>triggerAutoSave('audite'));
+      container.querySelector('#submitBtn')?.addEventListener('click', ()=>{
+        if (sub===1) lc.submissionStatus.firstSubmitted = true;
+        else lc.submissionStatus.secondSubmitted = true;
+        triggerAutoSave('audite'); updateAuditeAlert(lc); renderAuditeTab('submission'+sub);
+      });
+    }
+
+    function renderDocsTable(container, lc, sub) {
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const tbody = container.querySelector('#docsBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      for (let [key, doc] of Object.entries(docs)) {
+        const row = tbody.insertRow();
+        row.insertCell().textContent = doc.prog;
+        row.insertCell().textContent = doc.status;
+        row.insertCell().textContent = doc.epIndex;
+        row.insertCell().textContent = doc.docName;
+        const exemptCell = row.insertCell();
+        if (doc.exemptable) {
+          const chk = document.createElement('input'); chk.type='checkbox'; chk.checked=doc.isExempted;
+          chk.onchange = e => { doc.isExempted = e.target.checked; triggerAutoSave('audite'); renderAuditeTab('submission'+sub); };
+          exemptCell.appendChild(chk);
+        } else exemptCell.textContent = 'Obligatoire';
+        const proofCell = row.insertCell();
+        if (doc.exemptable && doc.isExempted) {
+          const ta = document.createElement('textarea'); ta.value=doc.alternativeProofText||''; ta.rows=1; ta.style.width='80px';
+          ta.onchange = e => { doc.alternativeProofText = e.target.value; triggerAutoSave('audite'); };
+          proofCell.appendChild(ta);
+        } else proofCell.textContent = '-';
+        const fileCell = row.insertCell();
+        if (doc.fileUrl) {
+          const a = document.createElement('a'); a.href=doc.fileUrl; a.textContent=doc.fileName; a.target='_blank'; a.className='preuve-link';
+          fileCell.appendChild(a);
+        } else fileCell.textContent = 'Aucun';
+        const dateCell = row.insertCell();
+        const dinp = document.createElement('input'); dinp.type='date'; dinp.value=doc.submissionDate||''; dinp.style.width='100px';
+        dinp.onchange = e => { doc.submissionDate = e.target.value; triggerAutoSave('audite'); };
+        dateCell.appendChild(dinp);
+        const statusCell = row.insertCell();
+        statusCell.innerHTML = doc.submitted ? '✅ Soumis' : '❌ Non soumis';
+        const fileInput = document.createElement('input'); fileInput.type='file'; fileInput.style.marginLeft='5px';
+        fileInput.onchange = e => {
+          const f = fileInput.files[0];
+          if (f) {
+            doc.fileName = f.name; doc.fileUrl = URL.createObjectURL(f);
+            doc.submitted = true; if(!doc.submissionDate) doc.submissionDate = new Date().toISOString().slice(0,10);
+            triggerAutoSave('audite'); renderAuditeTab('submission'+sub);
+          }
+        };
+        statusCell.appendChild(fileInput);
+      }
+    }
+
+    window.toggleExemption = function(key, sub) {
+      const lc = getSession().lcs[currentUser.lc];
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      if (docs[key]) { docs[key].isExempted = !docs[key].isExempted; triggerAutoSave('audite'); renderAuditeTab('submission'+sub); }
+    };
+
+    function renderAuditeResults(lc, container) {
+      const sub = lc.activeSubmission;
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const evals = sub===1 ? lc.evaluationsFirst : lc.evaluationsSecond;
+      let total=0, submitted=0, ok=0, sev={1:0,2:0,3:0,4:0,5:0};
+      for (let d of Object.values(docs)) {
+        total++; if (d.submitted) submitted++;
+        const ev = evals[Object.keys(docs).find(k=>docs[k]===d)];
+        let allCrit = ev?.criteriaStatus?.every(v=>v) || false;
+        if (d.exemptable && d.isExempted) allCrit = true;
+        if (d.submitted && allCrit) ok++;
+        if (!d.submitted && !(d.exemptable&&d.isExempted)) sev[d.severity]++;
+        else if (d.submitted && !allCrit) sev[d.severity]++;
+      }
+      const percSub = total ? (submitted/total)*100 : 100;
+      const percCorr = total ? (ok/total)*100 : 100;
+      const deadlineOk = sub===1 ? lc.beforeDeadline.first==='OUI' : lc.beforeDeadline.second==='OUI';
+      const pass = percSub>=80 && percCorr>=75 && sev[1]<=5 && sev[2]<=4 && sev[3]<=3 && (sev[4]+sev[5])<=2 && deadlineOk;
+      container.innerHTML = `<div class="card"><h2>🏆 Résultat</h2>
+        <div style="font-size:2rem; font-weight:bold; color:${pass?'green':'red'};">${pass?'✅ AUDIT PASSED':'❌ AUDIT FAILED'}</div>
+        <p>📄 ${submitted}/${total} soumis (${percSub.toFixed(0)}%) – ${ok} conformes</p>
+        <p>🚨 Violations : Sév1=${sev[1]}, Sév2=${sev[2]}, Sév3=${sev[3]}, Sév4=${sev[4]}, Sév5=${sev[5]}</p>
+        <p>📅 Deadline respectée : ${deadlineOk?'✅':'❌'}</p>
+        ${lc.auditorNames.length ? `<p>👨‍💼 Audité par : ${lc.auditorNames.join(', ')}</p>` : ''}</div>`;
+    }
+
+    // ---------- AUDITEUR ----------
+    function renderAuditeur() {
+      const session = getSession();
+      if (!session) return;
+      document.querySelectorAll('#auditeurTabs .tab').forEach(tab => {
+        tab.onclick = () => {
+          document.querySelectorAll('#auditeurTabs .tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          renderAuditeurTab(tab.dataset.tab);
+        };
+      });
+      if (!auditeurSelectedLC || !session.lcs[auditeurSelectedLC]) {
+        const names = Object.keys(session.lcs);
+        auditeurSelectedLC = names.length ? names[0] : null;
+      }
+      renderAuditeurTab('lcSelect');
+    }
+
+    function renderAuditeurTab(tab) {
+      const session = getSession();
+      const container = document.getElementById('auditeurContent');
+      container.innerHTML = '';
+      if (tab === 'lcSelect') renderAuditeurLCSelect(session, container);
+      else if (tab === 'data') renderAuditeurData(session, container);
+      else if (tab === 'docs') renderAuditeurDocs(session, container);
+      else if (tab === 'result') renderAuditeurResult(session, container);
+    }
+
+    function renderAuditeurLCSelect(session, container) {
+      const lcNames = Object.keys(session.lcs);
+      container.innerHTML = `<div class="card"><h2>🏢 Choisir un LC</h2>
+        <select id="auditLcSelect">${lcNames.map(n=>`<option ${n===auditeurSelectedLC?'selected':''}>${n}</option>`).join('')}</select>
+        <button id="resetLcBtn" class="danger">🗑️ Réinitialiser ce LC</button></div>`;
+      container.querySelector('#auditLcSelect').onchange = e => auditeurSelectedLC = e.target.value;
+      container.querySelector('#resetLcBtn').onclick = async () => {
+        if (confirm('Réinitialiser ?')) {
+          session.lcs[auditeurSelectedLC] = emptyLC(auditeurSelectedLC);
+          await saveSession(currentUser.sessionId);
+          renderAuditeurTab('lcSelect');
+        }
+      };
+    }
+
+    function renderAuditeurData(session, container) {
+      const lc = session.lcs[auditeurSelectedLC];
+      if (!lc) return;
+      container.innerHTML = `<div class="card"><h2>📊 Cohérence EXPA</h2>
+        <table><thead><tr><th>Prog</th><th>Actif</th><th>LC (O/A/R/F/C)</th><th>EXPA (O/A/R/F/C)</th><th>Δ</th><th>Justification</th><th>Résultat</th></tr></thead><tbody id="auditDataBody"></tbody></table>
+        <button id="saveExpaBtn">💾 Sauvegarder</button></div>`;
+      const tbody = container.querySelector('#auditDataBody');
+      PROGRAMS.forEach(pr => {
+        const pd = lc.programs[pr];
+        const row = tbody.insertRow();
+        row.insertCell().textContent = pr;
+        row.insertCell().innerHTML = pd.active ? '✅' : '❌';
+        row.insertCell().textContent = `${pd.lc.opened}/${pd.lc.approved}/${pd.lc.realized}/${pd.lc.finished}/${pd.lc.completed}`;
+        const expaCell = row.insertCell();
+        ['opened','approved','realized','finished','completed'].forEach(f => {
+          const inp = document.createElement('input'); inp.type='number'; inp.style.width='50px'; inp.value = pd.expa[f];
+          inp.onchange = e => { pd.expa[f] = parseInt(e.target.value)||0; triggerAutoSave('auditeur'); renderAuditeurTab('data'); };
+          expaCell.appendChild(inp);
+        });
+        const delta = pd.expa.opened-pd.lc.opened + pd.expa.approved-pd.lc.approved + pd.expa.realized-pd.lc.realized + pd.expa.finished-pd.lc.finished + pd.expa.completed-pd.lc.completed;
+        row.insertCell().textContent = delta;
+        const justCell = row.insertCell();
+        const txt = document.createElement('textarea'); txt.rows=2; txt.value=pd.justification||''; txt.style.width='120px';
+        txt.onchange = e => { pd.justification = e.target.value; triggerAutoSave('auditeur'); renderAuditeurTab('data'); };
+        justCell.appendChild(txt);
+        const resultCell = row.insertCell();
+        let verdict = '—';
+        if (pd.active) {
+          if (delta===0) verdict = '✅ PASS';
+          else if (pd.justification?.trim()) verdict = '⚠️ JUSTIFIÉ';
+          else verdict = '❌ FAILED';
+        }
+        const span = document.createElement('span');
+        span.textContent = verdict;
+        span.className = verdict.includes('PASS') ? 'verdict-pass' : (verdict.includes('JUSTIFIÉ') ? 'verdict-just' : 'verdict-fail');
+        resultCell.appendChild(span);
+      });
+      container.querySelector('#saveExpaBtn').onclick = () => triggerAutoSave('auditeur');
+    }
+
+    function renderAuditeurDocs(session, container) {
+      const lc = session.lcs[auditeurSelectedLC];
+      const sub = lc.activeSubmission;
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const evals = sub===1 ? lc.evaluationsFirst : lc.evaluationsSecond;
+      container.innerHTML = `<div class="card"><h2>📄 Vérification documents (soumission ${sub})</h2>
+        <table><thead><tr><th>Prog</th><th>Statut</th><th>EP</th><th>Document</th><th>Critères</th><th>Résultat</th><th>Commentaire</th></tr></thead><tbody id="auditDocsBody"></tbody></table>
+        <button id="saveDocsBtn">💾 Sauvegarder</button></div>`;
+      const tbody = container.querySelector('#auditDocsBody');
+      for (let [key, doc] of Object.entries(docs)) {
+        const ev = evals[key] || { criteriaStatus: doc.criteriaList.map(()=>false), auditorComment:'' };
+        const row = tbody.insertRow();
+        row.insertCell().textContent = doc.prog;
+        row.insertCell().textContent = doc.status;
+        row.insertCell().textContent = doc.epIndex;
+        row.insertCell().textContent = doc.docName;
+        const critCell = row.insertCell();
+        doc.criteriaList.forEach((c,i) => {
+          const cb = document.createElement('input'); cb.type='checkbox'; cb.checked = ev.criteriaStatus[i]||false;
+          cb.onchange = e => { ev.criteriaStatus[i] = e.target.checked; if(sub===1) lc.evaluationsFirst[key]=ev; else lc.evaluationsSecond[key]=ev; triggerAutoSave('auditeur'); renderAuditeurTab('docs'); };
+          critCell.appendChild(cb);
+          critCell.appendChild(document.createTextNode(c.substring(0,20)));
+          critCell.appendChild(document.createElement('br'));
+        });
+        let allTrue = ev.criteriaStatus.every(v=>v);
+        if (doc.exemptable && doc.isExempted) allTrue = true;
+        const result = doc.submitted ? (allTrue ? 'OK' : 'PARTIEL') : 'Non soumis';
+        const resSpan = document.createElement('span');
+        resSpan.textContent = result;
+        resSpan.className = result==='OK' ? 'doc-ok' : (result==='PARTIEL' ? 'doc-partial' : 'doc-failed');
+        row.insertCell().appendChild(resSpan);
+        const commentCell = row.insertCell();
+        const ta = document.createElement('textarea'); ta.rows=2; ta.value = ev.auditorComment||''; ta.style.width='120px';
+        ta.onchange = e => { ev.auditorComment = e.target.value; if(sub===1) lc.evaluationsFirst[key]=ev; else lc.evaluationsSecond[key]=ev; triggerAutoSave('auditeur'); };
+        commentCell.appendChild(ta);
+      }
+      container.querySelector('#saveDocsBtn').onclick = () => triggerAutoSave('auditeur');
+    }
+
+    function renderAuditeurResult(session, container) {
+      const lc = session.lcs[auditeurSelectedLC];
+      const sub = lc.activeSubmission;
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const evals = sub===1 ? lc.evaluationsFirst : lc.evaluationsSecond;
+      let total=0, submitted=0, ok=0, sev={1:0,2:0,3:0,4:0,5:0};
+      for (let d of Object.values(docs)) {
+        total++; if (d.submitted) submitted++;
+        const ev = evals[Object.keys(docs).find(k=>docs[k]===d)];
+        let allCrit = ev?.criteriaStatus?.every(v=>v) || false;
+        if (d.exemptable && d.isExempted) allCrit = true;
+        if (d.submitted && allCrit) ok++;
+        if (!d.submitted && !(d.exemptable&&d.isExempted)) sev[d.severity]++;
+        else if (d.submitted && !allCrit) sev[d.severity]++;
+      }
+      const percSub = total ? (submitted/total)*100 : 100;
+      const percCorr = total ? (ok/total)*100 : 100;
+      const deadlineOk = sub===1 ? lc.beforeDeadline.first==='OUI' : lc.beforeDeadline.second==='OUI';
+      const pass = percSub>=80 && percCorr>=75 && sev[1]<=5 && sev[2]<=4 && sev[3]<=3 && (sev[4]+sev[5])<=2 && deadlineOk;
+      container.innerHTML = `<div class="card"><h2>🏆 Résultat final</h2>
+        <div style="font-size:2rem; font-weight:bold; color:${pass?'green':'red'};">${pass?'✅ AUDIT PASSED':'❌ AUDIT FAILED'}</div>
+        <p>${submitted}/${total} soumis – ${ok} conformes</p>
+        <p>Critères : soumission≥80% ${percSub>=80?'✅':'❌'} | conformité≥75% ${percCorr>=75?'✅':'❌'} | Sév1≤5 ${sev[1]<=5?'✅':'❌'} | ...</p>
+        <button id="validateBtn">✅ Valider l'audit (ajoute votre nom)</button></div>`;
+      container.querySelector('#validateBtn').onclick = async () => {
+        if (sub===1) { lc.submissionStatus.firstPassed = pass; lc.submissionStatus.firstSubmitted = true; }
+        else { lc.submissionStatus.secondPassed = pass; lc.submissionStatus.secondSubmitted = true; }
+        if (!lc.auditorNames.includes(currentUser.name)) lc.auditorNames.push(currentUser.name);
+        await saveSession(currentUser.sessionId);
+        renderAuditeurTab('result');
+      };
+    }
+
+    // ---------- PDF AMÉLIORÉ ----------
+    function generateFullPDF() {
+      const session = getSession();
+      if (!session || !auditeurSelectedLC) return alert('Sélectionnez un LC');
+      const lc = session.lcs[auditeurSelectedLC];
+      const sub = lc.activeSubmission;
+      const docs = sub===1 ? lc.documentsFirst : lc.documentsSecond;
+      const evals = sub===1 ? lc.evaluationsFirst : lc.evaluationsSecond;
+      let total=0, submitted=0, ok=0, sev={1:0,2:0,3:0,4:0,5:0};
+      for (let d of Object.values(docs)) {
+        total++; if (d.submitted) submitted++;
+        const ev = evals[Object.keys(docs).find(k=>docs[k]===d)];
+        let allCrit = ev?.criteriaStatus?.every(v=>v) || false;
+        if (d.exemptable && d.isExempted) allCrit = true;
+        if (d.submitted && allCrit) ok++;
+        if (!d.submitted && !(d.exemptable&&d.isExempted)) sev[d.severity]++;
+        else if (d.submitted && !allCrit) sev[d.severity]++;
+      }
+      const percSub = total ? (submitted/total)*100 : 100;
+      const percCorr = total ? (ok/total)*100 : 100;
+      const deadlineOk = sub===1 ? lc.beforeDeadline.first==='OUI' : lc.beforeDeadline.second==='OUI';
+      const pass = percSub>=80 && percCorr>=75 && sev[1]<=5 && sev[2]<=4 && sev[3]<=3 && (sev[4]+sev[5])<=2 && deadlineOk;
+      let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rapport ${lc.name}</title>
+      <style> body { font-family: 'Segoe UI', sans-serif; margin: 30px; font-size: 12px; } h1 { color: #1f5e7e; } h2 { color: #2c7da0; border-left: 4px solid #f4a261; padding-left: 10px; } .verdict { display: inline-block; padding: 6px 18px; border-radius: 20px; font-weight: bold; } .pass { background: #2a9d8f; color: white; } .fail { background: #e63946; color: white; } table { width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 10px; } th, td { border: 1px solid #ccc; padding: 6px; vertical-align: top; } th { background: #2c7da0; color: white; } .crit-list { list-style-type: none; padding-left: 0; } .crit-ok { color: green; } .crit-ko { color: red; } .comment { font-style: italic; background: #f9f9f9; } .preuve { font-size: 10px; color: #1f5e7e; } </style></head><body>
+      <h1>🌍 ECB Audit – AIESEC Benin</h1>
+      <p><strong>LC :</strong> ${lc.name} | <strong>Soumission :</strong> ${sub===1?'1ère':'2ème'}</p>
+      <p><strong>VP ICX :</strong> ${lc.vpICX||'N/A'} | <strong>VP OGX :</strong> ${lc.vpOGX||'N/A'} | <strong>Président :</strong> ${lc.president||'N/A'}</p>
+      <p><strong>Auditeur(s) :</strong> ${lc.auditorNames.length ? lc.auditorNames.join(', ') : 'Aucun'}</p>
+      <h2>Résultat global</h2><span class="verdict ${pass?'pass':'fail'}">${pass?'✅ AUDIT PASSÉ':'❌ AUDIT ÉCHOUÉ'}</span>
+      <p>📄 ${submitted}/${total} soumis (${percSub.toFixed(0)}%) – ${ok} conformes (${percCorr.toFixed(0)}%)</p>
+      <p>🚨 Violations : Sév1=${sev[1]}, Sév2=${sev[2]}, Sév3=${sev[3]}, Sév4=${sev[4]}, Sév5=${sev[5]}</p>
+      <h2>📋 Analyse documentaire détaillée</h2>`;
+      for (let [key, doc] of Object.entries(docs)) {
+        const ev = evals[key] || { criteriaStatus: [], auditorComment: '' };
+        const crits = doc.criteriaList.map((c,i) => `<span class="${ev.criteriaStatus[i]?'crit-ok':'crit-ko'}">${ev.criteriaStatus[i]?'✔️':'❌'} ${c}</span>`).join(', ');
+        const allCritOk = ev.criteriaStatus.every(v=>v);
+        if (doc.exemptable && doc.isExempted) allCritOk = true;
+        const result = doc.submitted ? (allCritOk ? 'OK' : 'PARTIEL') : 'Non soumis';
+        const preuve = doc.exemptable && doc.isExempted ? (doc.alternativeProofText || 'Exempté') : (doc.fileUrl ? `<a href="${doc.fileUrl}" class="preuve">${doc.fileName}</a>` : 'Aucune preuve');
+        html += `<div style="margin-bottom:25px; border:1px solid #e2e8f0; border-radius:12px; padding:12px;">
+          <strong>📌 ${doc.prog} ${doc.status} EP#${doc.epIndex} – ${doc.docName}</strong>
+          <p><span class="preuve">Preuve : ${preuve}</span></p>
+          <p>Critères : ${crits}</p>
+          <p>Résultat : <span style="font-weight:bold; color:${result==='OK'?'green':(result==='PARTIEL'?'orange':'red')};">${result}</span></p>
+          <p class="comment">Commentaire auditeur : ${ev.auditorComment || 'Aucun commentaire'}</p>
+          ${!allCritOk && !(doc.exemptable && doc.isExempted) ? `<p style="color:#e63946;">⚠️ Recommandation : Critères manquants – veuillez corriger.</p>` : ''}
+        </div>`;
+      }
+      html += `</body></html>`;
+      html2pdf().set({ margin:0.5, filename:`Rapport_${lc.name}_soumission${sub}.pdf`, html2canvas:{scale:2}, jsPDF:{unit:'in',format:'a4',orientation:'portrait'}}).from(html).save();
+    }
+
+    document.getElementById('downloadAuditeReport').onclick = () => {
+      if (currentUser?.type==='audite') {
+        const tmp = auditeurSelectedLC;
+        auditeurSelectedLC = currentUser.lc;
+        generateFullPDF();
+        auditeurSelectedLC = tmp;
+      }
+    };
+
+    // Session
+    function saveAppSession() { if (currentUser) sessionStorage.setItem('ecb_user', JSON.stringify(currentUser)); else sessionStorage.removeItem('ecb_user'); }
+    function clearAppSession() { sessionStorage.removeItem('ecb_user'); currentUser=null; navigate('Welcome'); }
+
+    async function init() {
+      await loadAllSessions();
+      const saved = sessionStorage.getItem('ecb_user');
+      if (saved) {
+        try {
+          const user = JSON.parse(saved);
+          if (user.sessionId && allSessions[user.sessionId]) {
+            currentUser = user;
+            if (user.type==='audite') { navigate('Audite'); renderAudite(); }
+            else { navigate('Auditeur'); renderAuditeur(); }
+            return;
+          }
+        } catch(e){}
+      }
+      navigate('Welcome');
+    }
+
+    document.getElementById('btnAudite').onclick = ()=>{ document.getElementById('auditeLogin').style.display='block'; document.getElementById('auditeurLogin').style.display='none'; };
+    document.getElementById('btnAuditeur').onclick = ()=>{ document.getElementById('auditeurLogin').style.display='block'; document.getElementById('auditeLogin').style.display='none'; };
+    document.getElementById('confirmAuditeBtn').onclick = ()=>{
+      const lc = document.getElementById('lcSelect').value;
+      if (!lc) return alert('Choisissez un LC');
+      if (!allSessions['semestre1']) { allSessions['semestre1'] = { name:'Semestre 1 2026', createdAt: new Date().toISOString(), lcs:{} }; db.collection("sessions").doc('semestre1').set(allSessions['semestre1']); }
+      currentUser = { type:'audite', name:lc, lc, sessionId:'semestre1' };
+      saveAppSession(); navigate('Audite'); renderAudite();
+    };
+    document.getElementById('confirmAuditeurBtn').onclick = ()=>{
+      const name = document.getElementById('auditeurName').value.trim();
+      if (!name) return alert('Entrez votre nom');
+      if (!allSessions['semestre1']) { allSessions['semestre1'] = { name:'Semestre 1 2026', createdAt: new Date().toISOString(), lcs:{} }; db.collection("sessions").doc('semestre1').set(allSessions['semestre1']); }
+      currentUser = { type:'auditeur', name, sessionId:'semestre1' };
+      saveAppSession(); navigate('Auditeur'); renderAuditeur();
+    };
+    document.getElementById('logoutAudite').onclick = clearAppSession;
+    document.getElementById('logoutAuditeur').onclick = clearAppSession;
+    document.getElementById('exportPdf').onclick = generateFullPDF;
+
+    init();
+  })();
+</script>
+</body>
+</html>
